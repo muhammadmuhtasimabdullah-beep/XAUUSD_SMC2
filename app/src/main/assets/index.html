@@ -77,19 +77,29 @@ const fmt=n=>Number.isFinite(n)?n.toFixed(2):'—';
 function setStatus(ok,msg){$('connection').innerHTML=(ok?'● ':'● ')+<b style="color:${ok?'#28d7a0':'#ff6478'}">${msg}</b>}
 async function loadData(){
  const intervals={'5m':'5m','15m':'15m','1h':'1h'};
- const ranges={'5m':'5d','15m':'5d','1h':'1mo'};
+ const ranges={'5m':'5d','15m':'5d','1h':'3mo'};
  try{
-  // Yahoo Finance chart endpoint; no API key is required. Availability/CORS may vary by network.
-  const url=https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?range=${ranges[tf]}&interval=${intervals[tf]};
-  const r=await fetch(url,{cache:'no-store'}); if(!r.ok)throw Error('HTTP '+r.status);
-  const j=await r.json(),res=j.chart?.result?.[0]; if(!res)throw Error('No market data');
-  const q=res.indicators.quote[0],arr=[];
-  for(let i=0;i<res.timestamp.length;i++){let o=q.open[i],h=q.high[i],l=q.low[i],c=q.close[i];if([o,h,l,c].every(Number.isFinite))arr.push({t:res.timestamp[i]*1000,o,h,l,c})}
-  if(arr.length<30)throw Error('Insufficient candles');
-  datasets[tf]=arr;setStatus(true,'LIVE DATA');$('updated').textContent=new Date().toLocaleTimeString();analyse(arr);
+  const url=https://xaus.com/api/v1/chart?symbol=xau&range=${ranges[tf]}&interval=${intervals[tf]};
+  const r=await fetch(url,{cache:'no-store'});
+  if(!r.ok)throw Error('Market data HTTP '+r.status);
+  const j=await r.json();
+  if(!Array.isArray(j.points)||j.points.length<10)throw Error(j.error||'No candle data returned');
+  const arr=j.points.map(x=>({t:Number(x.t)*1000,o:Number(x.o),h:Number(x.h),l:Number(x.l),c:Number(x.c)}))
+    .filter(x=>[x.t,x.o,x.h,x.l,x.c].every(Number.isFinite));
+  if(arr.length<10)throw Error('Insufficient valid candles');
+  datasets[tf]=arr;
+  setStatus(true,'LIVE DATA');
+  $('updated').textContent=new Date().toLocaleTimeString();
+  const state=j.data_state?.status||'unknown';
+  $('pricechange').textContent=Source: XAUS XAU/USD · ${state.toUpperCase()} · ${arr.length} candles;
+  analyse(arr);
  }catch(e){
-  setStatus(false,'DATA UNAVAILABLE');$('pricechange').textContent='Live feed unavailable: '+e.message;
-  $('reason').textContent='Could not load live candles. Check internet access; no sample signal is generated.';
+  setStatus(false,'DATA UNAVAILABLE');
+  $('pricechange').textContent='Live feed unavailable: '+e.message;
+  $('reason').textContent='লাইভ XAU/USD candle data পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+  $('signal').textContent='WAIT';
+  $('signal').className='signalword wait';
+  ['entry','sl','tp1','tp2'].forEach(id=>$(id).textContent='—');
  }
 }
 function atrCalc(a,n=14){let s=0;for(let i=a.length-n;i<a.length;i++){let p=a[i-1],c=a[i];if(p)s+=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c))}return s/n}
